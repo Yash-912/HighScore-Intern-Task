@@ -6,12 +6,26 @@ personalized 3-step study plan focused on the student's weakest areas.
 
 import logging
 
-from openai import OpenAI
+from openai import AsyncOpenAI
 
 from app.config import settings
 from app.engine.irt import proficiency_label, theta_to_proficiency
 
 logger = logging.getLogger(__name__)
+
+# Module-level singleton — reuses connection pool across requests
+_client: AsyncOpenAI | None = None
+
+
+def _get_client() -> AsyncOpenAI:
+    """Return the singleton AsyncOpenAI client, creating it on first use."""
+    global _client
+    if _client is None:
+        _client = AsyncOpenAI(
+            base_url="https://openrouter.ai/api/v1",
+            api_key=settings.openrouter_api_key,
+        )
+    return _client
 
 
 def _build_prompt(
@@ -89,18 +103,15 @@ async def generate_study_plan(
     prompt = _build_prompt(theta, responses, topic_stats)
 
     try:
-        client = OpenAI(
-            base_url="https://openrouter.ai/api/v1",
-            api_key=settings.openrouter_api_key,
-        )
-        completion = client.chat.completions.create(
+        client = _get_client()
+        completion = await client.chat.completions.create(
             model="openai/gpt-4o",
             max_tokens=1024,
             messages=[{"role": "user", "content": prompt}],
         )
         return completion.choices[0].message.content
-    except Exception as e:
-        logger.error(f"OpenRouter API call failed: {e}")
+    except Exception:
+        logger.exception("OpenRouter API call failed")
         return _fallback_study_plan(theta, responses, topic_stats)
 
 

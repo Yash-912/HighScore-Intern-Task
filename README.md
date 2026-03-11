@@ -26,11 +26,13 @@ An **AI-powered 1-Dimension Adaptive Testing Prototype** that determines a stude
 | Feature | Description |
 |---------|-------------|
 | **Adaptive Question Selection** | Maximum Fisher Information criterion picks the most informative question at each step |
+| **Content Balancing** | Limits consecutive same-topic questions to ensure broad coverage across the item pool |
 | **Bayesian Ability Estimation** | MAP estimation with Gaussian prior N(0, 1.5²) prevents θ divergence — the approach used in operational CAT systems |
 | **Real-time θ Tracking** | Frontend gauge and canvas chart show ability estimate evolving across questions |
-| **AI Study Plans** | ChatGPT (via OpenRouter) generates 3-step personalized study plans from structured performance data |
+| **AI Study Plans** | ChatGPT (via OpenRouter) generates 3-step personalized study plans from structured performance data — uses AsyncOpenAI to avoid blocking the event loop |
 | **Early Stopping** | Test ends early when Standard Error drops below 0.3 — fewer questions for confident estimates |
 | **25 Calibrated GRE Questions** | Across 5 topics with differentiated difficulty and discrimination parameters |
+| **Session TTL** | Abandoned sessions auto-expire after 24 hours via MongoDB TTL index |
 | **Interactive Frontend** | BYJU's-inspired Orange/White/Black UI with animated transitions, feedback overlays, and results dashboard |
 | **Rule-Based Fallback** | Generates study plans without an API key using topic accuracy heuristics |
 
@@ -40,17 +42,17 @@ An **AI-powered 1-Dimension Adaptive Testing Prototype** that determines a stude
 
 ```
 D:\HighScores/
-├── main.py                          ← FastAPI entry + static file serving
+├── main.py                          ← FastAPI entry + lifespan (indexes on startup)
 ├── requirements.txt                 ← Python dependencies
 ├── .env.example                     ← Environment template
 ├── app/
 │   ├── config.py                    ← Settings via pydantic-settings (.env)
 │   ├── models/schemas.py            ← Pydantic v2 models for API & MongoDB docs
 │   ├── db/
-│   │   ├── connection.py            ← Async MongoDB client (motor)
+│   │   ├── connection.py            ← Async MongoDB client + TTL index setup
 │   │   └── queries.py               ← Thin CRUD helpers (no business logic)
-│   ├── engine/irt.py                ← Pure IRT math (zero external dependencies)
-│   ├── ai/insights.py               ← LLM study plan generator (ChatGPT via OpenRouter)
+│   ├── engine/irt.py                ← Pure IRT math + content balancing (zero deps)
+│   ├── ai/insights.py               ← AsyncOpenAI singleton (ChatGPT via OpenRouter)
 │   ├── routes/session.py            ← API route handlers (thin orchestration)
 │   └── seed/seed_questions.py       ← Idempotent question seeder (25 GRE questions)
 ├── frontend/
@@ -59,6 +61,7 @@ D:\HighScores/
 │   └── app.js                       ← API integration, θ chart, adaptive test flow
 └── tests/
     ├── test_irt.py                  ← 27 unit tests for the IRT engine
+    ├── test_api.py                  ← 17 integration tests for the API routes
     └── diagnose_bugs.py             ← Diagnostic script for IRT edge cases
 ```
 
@@ -90,7 +93,7 @@ The IRT engine (`app/engine/irt.py`) is a **pure Python module** with no knowled
 | **AI** | OpenAI ChatGPT (via OpenRouter) | Flexible model routing, strong at educational content generation |
 | **Frontend** | Vanilla HTML/CSS/JS | Zero build step, served directly by FastAPI via StaticFiles |
 | **Config** | pydantic-settings | Type-safe env vars with validation |
-| **Testing** | pytest + pytest-asyncio | Fast, isolated unit tests for the IRT engine |
+| **Testing** | pytest + pytest-asyncio + httpx | 27 unit tests (IRT engine) + 17 integration tests (API routes) |
 
 ---
 
@@ -307,11 +310,13 @@ $$\theta_{new} = \theta_{old} + \frac{\sum_i a_i(x_i - P_i) - \frac{\theta - \mu
 - MAP with the N(0, 1.5²) prior keeps θ moderate (e.g., 0.79 after 1 correct) and SE reasonable (~1.09)
 - As more items are answered, the likelihood dominates and the prior's influence fades — converging toward pure MLE
 
-### Question Selection (Maximum Fisher Information)
+### Question Selection (Maximum Fisher Information + Content Balancing)
 
 Instead of picking the question with the closest difficulty, we select the question that provides the **most statistical information** about the student's ability:
 
 $$I(\theta) = a^2 \cdot P(\theta) \cdot (1 - P(\theta))$$
+
+**Content Balancing**: To ensure broad topic coverage, the engine tracks recent question topics. If the last 2 questions were from the same topic, that topic is deprioritized — the next most informative question from a *different* topic is selected instead. This prevents the Fisher criterion from locking onto a single topic cluster.
 
 This means:
 - High-discrimination questions are preferred (they're better at separating ability levels)
@@ -346,8 +351,14 @@ If no API key is configured, a **rule-based fallback** generates a reasonable pl
 ## Testing
 
 ```bash
-# Run the full test suite (27 tests)
+# Run the full test suite (44 tests — 27 unit + 17 integration)
+pytest tests/ -v
+
+# Run only IRT unit tests
 pytest tests/test_irt.py -v
+
+# Run only API integration tests
+pytest tests/test_api.py -v
 
 # Run the diagnostic script to verify IRT edge case handling
 python tests/diagnose_bugs.py
@@ -355,17 +366,10 @@ python tests/diagnose_bugs.py
 
 ### Test Coverage
 
-The IRT engine tests validate:
-
-| Test Area | What's Verified |
-|-----------|----------------|
-| **Scale mapping** | Difficulty ↔ logit conversion, proficiency labels |
-| **2PL probability** | Boundary values, overflow protection, discrimination effects |
-| **Fisher Information** | Maximum at θ=b, scales with a², always non-negative |
-| **MAP estimation** | Correct → θ rises, incorrect → θ falls, SE shrinks with data |
-| **Bayesian prior** | Prevents divergence with few responses, SE always reasonable |
-| **Question selection** | Picks most informative item, handles empty pools |
-| **Stopping criterion** | Stops at max questions, on low SE, respects minimum |
+| Test File | Tests | What's Verified |
+|-----------|-------|-----------------|
+| `test_irt.py` | 27 | Scale mapping, 2PL probability, Fisher Information, MAP estimation, question selection, stopping criteria |
+| `test_api.py` | 17 | Health check, session CRUD, adaptive question flow, answer submission, duplicate prevention, case-insensitive matching, full adaptive session lifecycle, θ progression, content balancing |
 
 ### Sample Test Run
 
@@ -374,10 +378,11 @@ tests/test_irt.py::TestScaleMapping::test_difficulty_to_logit_boundaries    PASS
 tests/test_irt.py::TestProbabilityCorrect::test_at_difficulty_level         PASSED
 tests/test_irt.py::TestFisherInformation::test_max_at_theta_equals_b       PASSED
 tests/test_irt.py::TestUpdateTheta::test_map_prior_prevents_divergence     PASSED
-tests/test_irt.py::TestUpdateTheta::test_map_se_always_reasonable          PASSED
-tests/test_irt.py::TestSelectNextQuestion::test_selects_most_informative   PASSED
-tests/test_irt.py::TestShouldStopTest::test_stops_at_max_questions         PASSED
-========================= 27 passed in 0.35s =========================
+tests/test_api.py::TestHealthCheck::test_health_endpoint                   PASSED
+tests/test_api.py::TestSessionStart::test_start_session                    PASSED
+tests/test_api.py::TestAdaptiveFlow::test_complete_adaptive_session         PASSED
+tests/test_api.py::TestContentBalancing::test_content_balancing_prevents... PASSED
+========================= 44 passed in 1.74s =========================
 ```
 
 ---
@@ -420,6 +425,7 @@ tests/test_irt.py::TestShouldStopTest::test_stops_at_max_questions         PASSE
 | `MONGODB_URI` | Yes | `mongodb://localhost:27017` | MongoDB connection string |
 | `DATABASE_NAME` | Yes | `adaptive_engine` | Database name |
 | `OPENROUTER_API_KEY` | No | — | OpenRouter API key for AI study plans |
+| `ALLOWED_ORIGINS` | No | `*` | CORS allowed origins (comma-separated for prod, `*` for dev) |
 
 ### IRT Parameters (in `app/config.py`)
 

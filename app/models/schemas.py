@@ -1,6 +1,6 @@
 """Pydantic schemas for request/response validation and MongoDB document shapes."""
 
-from datetime import datetime
+from datetime import UTC, datetime
 from enum import Enum
 from typing import Optional
 
@@ -34,7 +34,7 @@ class ResponseRecord(BaseModel):
     is_correct: bool
     theta_after: float
     se_after: float
-    timestamp: datetime = Field(default_factory=datetime.utcnow)
+    timestamp: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
 
 class SessionStatus(str, Enum):
@@ -51,8 +51,8 @@ class UserSessionDocument(BaseModel):
     status: SessionStatus = SessionStatus.ACTIVE
     responses: list[ResponseRecord] = Field(default_factory=list)
     study_plan: Optional[str] = None
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
 
 # ── API Schemas ───────────────────────────────────────────────────────────────

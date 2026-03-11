@@ -18,6 +18,15 @@ def get_database() -> AsyncIOMotorDatabase:
     return get_client()[settings.database_name]
 
 
+async def ensure_indexes() -> None:
+    """Create database indexes on startup (idempotent)."""
+    db = get_database()
+    await db.questions.create_index("difficulty")
+    await db.questions.create_index("topic")
+    # Auto-expire abandoned sessions after 24 hours of inactivity
+    await db.user_sessions.create_index("updated_at", expireAfterSeconds=86400)
+
+
 async def close_connection() -> None:
     global _client
     if _client is not None:

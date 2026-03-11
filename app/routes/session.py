@@ -4,7 +4,7 @@ Thin orchestration layer — delegates math to app.engine.irt,
 database ops to app.db.queries, and AI to app.ai.insights.
 """
 
-from datetime import datetime
+from datetime import UTC, datetime
 
 from bson import ObjectId
 from bson.errors import InvalidId
@@ -85,7 +85,7 @@ async def next_question(session_id: str):
         num_answered, session["se"], settings.max_questions,
         settings.se_threshold, settings.min_questions,
     ):
-        await update_session(db, session_id, {"status": "completed", "updated_at": datetime.utcnow()})
+        await update_session(db, session_id, {"status": "completed", "updated_at": datetime.now(UTC)})
         raise HTTPException(status_code=400, detail="Test is complete. Fetch the summary.")
 
     # Get all questions, filter out already-asked ones
@@ -94,11 +94,14 @@ async def next_question(session_id: str):
     available = [q for q in all_questions if str(q["_id"]) not in asked_ids]
 
     if not available:
-        await update_session(db, session_id, {"status": "completed", "updated_at": datetime.utcnow()})
+        await update_session(db, session_id, {"status": "completed", "updated_at": datetime.now(UTC)})
         raise HTTPException(status_code=400, detail="No more questions available. Fetch the summary.")
 
-    # Select next question via Maximum Fisher Information
-    selected = select_next_question(session["theta"], available)
+    # Build recent topic list for content balancing
+    recent_topics = [r["topic"] for r in session["responses"]]
+
+    # Select next question via Maximum Fisher Information (with content balancing)
+    selected = select_next_question(session["theta"], available, recent_topics=recent_topics)
     if selected is None:
         raise HTTPException(status_code=500, detail="Question selection failed.")
 
@@ -174,13 +177,13 @@ async def submit_answer_for_question(
         "is_correct": is_correct,
         "theta_after": new_theta,
         "se_after": new_se,
-        "timestamp": datetime.utcnow(),
+        "timestamp": datetime.now(UTC),
     }
     await push_response(db, session_id, response_record)
     await update_session(db, session_id, {
         "theta": new_theta,
         "se": new_se,
-        "updated_at": datetime.utcnow(),
+        "updated_at": datetime.now(UTC),
     })
 
     num_answered = len(session["responses"]) + 1
@@ -190,7 +193,7 @@ async def submit_answer_for_question(
     )
 
     if test_complete:
-        await update_session(db, session_id, {"status": "completed", "updated_at": datetime.utcnow()})
+        await update_session(db, session_id, {"status": "completed", "updated_at": datetime.now(UTC)})
 
     questions_remaining = max(0, settings.max_questions - num_answered)
 

@@ -171,17 +171,26 @@ def update_theta(
 def select_next_question(
     theta: float,
     available_questions: list[dict],
+    recent_topics: list[str] | None = None,
+    max_consecutive: int = 2,
 ) -> dict | None:
-    """Select the next question using Maximum Fisher Information criterion.
+    """Select the next question using Maximum Fisher Information with content balancing.
 
     From the pool of unanswered questions, pick the one whose Fisher
     Information I(θ) is highest at the current ability estimate. This is
     the standard approach in Computerized Adaptive Testing (CAT).
 
+    Content balancing: if the last `max_consecutive` questions were from
+    the same topic, questions from that topic are deprioritized to ensure
+    broader coverage across the item pool.
+
     Args:
         theta: Current ability estimate.
         available_questions: List of question dicts with 'difficulty' and
             'discrimination' keys (display scale). Must include '_id'.
+        recent_topics: Topics of the most recently answered questions
+            (ordered oldest→newest). Used for content balancing.
+        max_consecutive: Maximum consecutive questions from the same topic.
 
     Returns:
         The selected question dict, or None if no questions remain.
@@ -189,10 +198,24 @@ def select_next_question(
     if not available_questions:
         return None
 
+    # Determine if a topic should be deprioritized
+    blocked_topic: str | None = None
+    if recent_topics and len(recent_topics) >= max_consecutive:
+        tail = recent_topics[-max_consecutive:]
+        if len(set(tail)) == 1:
+            blocked_topic = tail[0]
+
+    # Try selecting from non-blocked questions first
+    candidates = available_questions
+    if blocked_topic:
+        non_blocked = [q for q in available_questions if q.get("topic") != blocked_topic]
+        if non_blocked:
+            candidates = non_blocked
+
     best_question = None
     best_info = -1.0
 
-    for q in available_questions:
+    for q in candidates:
         b = difficulty_to_logit(q["difficulty"])
         a = q["discrimination"]
         info = fisher_information(theta, a, b)

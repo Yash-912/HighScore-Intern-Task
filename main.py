@@ -6,13 +6,15 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from app.db.connection import close_connection
+from app.config import settings
+from app.db.connection import close_connection, ensure_indexes
 from app.routes.session import router as session_router
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Startup and shutdown hooks."""
+    await ensure_indexes()
     yield
     await close_connection()
 
@@ -28,9 +30,15 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+# Parse allowed origins from config ("*" for dev, comma-separated for prod)
+_origins = (
+    ["*"] if settings.allowed_origins == "*"
+    else [o.strip() for o in settings.allowed_origins.split(",")]
+)
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=_origins,
     allow_methods=["*"],
     allow_headers=["*"],
 )
