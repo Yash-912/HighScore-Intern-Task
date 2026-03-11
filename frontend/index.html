@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HighScore — Adaptive Diagnostic Engine</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+  <!-- ─── NAVBAR ──────────────────────────────────────────────── -->
+  <nav class="navbar">
+    <div class="nav-brand">
+      <span class="brand-icon">⚡</span>
+      <span class="brand-text">High<span class="brand-accent">Score</span></span>
+    </div>
+    <div class="nav-tag">AI-Powered Adaptive Testing</div>
+  </nav>
+
+  <!-- ─── HERO / START SCREEN ─────────────────────────────────── -->
+  <section id="screen-start" class="screen active">
+    <div class="hero">
+      <div class="hero-content">
+        <h1 class="hero-title">Discover Your <span class="accent">True Potential</span></h1>
+        <p class="hero-subtitle">
+          Our AI adapts questions to your ability in real-time using Item Response Theory.
+          Get a personalized diagnostic report &amp; study plan in just 10 questions.
+        </p>
+        <div class="hero-features">
+          <div class="feature-chip"><span class="chip-icon">🧠</span> Adaptive IRT Engine</div>
+          <div class="feature-chip"><span class="chip-icon">🎯</span> Precision Diagnostics</div>
+          <div class="feature-chip"><span class="chip-icon">📊</span> AI Study Plan</div>
+        </div>
+        <div class="start-form">
+          <input type="text" id="student-name" class="input-name" placeholder="Enter your name..." maxlength="50" />
+          <button id="btn-start" class="btn-primary btn-large">
+            Start Test <span class="btn-arrow">→</span>
+          </button>
+        </div>
+      </div>
+      <div class="hero-visual">
+        <div class="visual-card card-1">
+          <div class="card-label">Ability θ</div>
+          <div class="card-value">Adaptive</div>
+        </div>
+        <div class="visual-card card-2">
+          <div class="card-label">Questions</div>
+          <div class="card-value">Up to 10</div>
+        </div>
+        <div class="visual-card card-3">
+          <div class="card-label">Topics</div>
+          <div class="card-value">5 Areas</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ─── QUESTION SCREEN ────────────────────────────────────── -->
+  <section id="screen-question" class="screen">
+    <div class="question-container">
+      <!-- Progress bar -->
+      <div class="progress-section">
+        <div class="progress-info">
+          <span class="progress-label">Question <span id="q-number">1</span> of <span id="q-total">10</span></span>
+          <span id="q-topic" class="topic-badge">Topic</span>
+        </div>
+        <div class="progress-bar">
+          <div id="progress-fill" class="progress-fill" style="width: 10%"></div>
+        </div>
+      </div>
+
+      <!-- Theta gauge -->
+      <div class="theta-gauge">
+        <div class="gauge-header">
+          <span class="gauge-label">Ability Estimate</span>
+          <span id="difficulty-badge" class="difficulty-badge">Medium</span>
+        </div>
+        <div class="gauge-track">
+          <div id="gauge-fill" class="gauge-fill" style="width: 50%"></div>
+          <div id="gauge-marker" class="gauge-marker" style="left: 50%"></div>
+        </div>
+        <div class="gauge-labels">
+          <span>Beginner</span>
+          <span>Developing</span>
+          <span>Proficient</span>
+          <span>Advanced</span>
+        </div>
+      </div>
+
+      <!-- Question card -->
+      <div class="question-card">
+        <p id="q-text" class="question-text">Loading question...</p>
+        <div id="options-container" class="options-grid">
+          <!-- Options injected by JS -->
+        </div>
+      </div>
+
+      <!-- Feedback overlay -->
+      <div id="feedback-overlay" class="feedback-overlay hidden">
+        <div id="feedback-card" class="feedback-card">
+          <div id="feedback-icon" class="feedback-icon">✓</div>
+          <p id="feedback-text" class="feedback-text">Correct!</p>
+          <p id="feedback-detail" class="feedback-detail"></p>
+          <button id="btn-next" class="btn-primary">Next Question <span class="btn-arrow">→</span></button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ─── LOADING SCREEN (between test end and summary) ────── -->
+  <section id="screen-loading" class="screen">
+    <div class="loading-container">
+      <div class="loader-ring"></div>
+      <h2 class="loading-title">Analyzing Your Performance...</h2>
+      <p class="loading-subtitle">Our AI is generating your personalized study plan</p>
+    </div>
+  </section>
+
+  <!-- ─── RESULTS / SUMMARY SCREEN ──────────────────────────── -->
+  <section id="screen-results" class="screen">
+    <div class="results-container">
+      <div class="results-header">
+        <h1 class="results-title">Your Diagnostic Report</h1>
+        <p class="results-subtitle">Here's a detailed breakdown of your adaptive test performance</p>
+      </div>
+
+      <!-- Score cards row -->
+      <div class="score-cards">
+        <div class="score-card">
+          <div class="score-icon">🎯</div>
+          <div class="score-value" id="res-accuracy">0%</div>
+          <div class="score-label">Accuracy</div>
+        </div>
+        <div class="score-card highlight">
+          <div class="score-icon">⚡</div>
+          <div class="score-value" id="res-proficiency">—</div>
+          <div class="score-label">Proficiency Level</div>
+        </div>
+        <div class="score-card">
+          <div class="score-icon">📊</div>
+          <div class="score-value" id="res-theta">0.00</div>
+          <div class="score-label">Ability θ</div>
+        </div>
+        <div class="score-card">
+          <div class="score-icon">📝</div>
+          <div class="score-value" id="res-questions">0/0</div>
+          <div class="score-label">Questions</div>
+        </div>
+      </div>
+
+      <!-- Topic breakdown -->
+      <div class="section-card">
+        <h2 class="section-title">Topic Breakdown</h2>
+        <div id="topic-breakdown" class="topic-bars">
+          <!-- Injected by JS -->
+        </div>
+      </div>
+
+      <!-- Theta journey chart -->
+      <div class="section-card">
+        <h2 class="section-title">Your Ability Journey</h2>
+        <canvas id="theta-chart" width="700" height="280"></canvas>
+      </div>
+
+      <!-- AI Study Plan -->
+      <div class="section-card study-plan-card">
+        <div class="plan-header">
+          <span class="plan-badge">🤖 AI-Generated</span>
+          <h2 class="section-title">Personalized Study Plan</h2>
+        </div>
+        <div id="study-plan-content" class="study-plan-content">
+          <p>Loading study plan...</p>
+        </div>
+      </div>
+
+      <!-- Restart -->
+      <div class="restart-section">
+        <button id="btn-restart" class="btn-primary btn-large">Take Another Test <span class="btn-arrow">→</span></button>
+      </div>
+    </div>
+  </section>
+
+  <script src="app.js"></script>
+</body>
+</html>
